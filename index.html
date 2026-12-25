@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>朋友卡牌房</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#176b51,#082f26);color:#fff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;min-height:100vh;padding:22px 14px}
+main{max-width:650px;margin:auto}h1{text-align:center;margin:8px 0 5px}.hint{text-align:center;color:#cce9dc;font-size:14px;margin-bottom:20px}
+.box{background:#ffffff12;border:1px solid #ffffff30;border-radius:18px;padding:17px;margin:12px 0}
+input{width:100%;padding:13px;border:0;border-radius:10px;font-size:16px;margin:7px 0;color:#17221e}
+button{border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;background:#f4d27a;color:#382b0c;margin:4px}
+button.secondary{background:#e7f4ed;color:#164431}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+#roomView{display:none}.code{font-size:28px;letter-spacing:5px;color:#f4d27a;font-weight:800;text-align:center}
+.players{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.player{background:#ffffff16;border-radius:12px;padding:12px;min-height:100px}
+.card{display:inline-flex;background:white;color:#222;border-radius:9px;width:52px;height:72px;align-items:center;justify-content:center;font-size:25px;font-weight:800;margin-top:7px}.red{color:#d22}
+#status{min-height:26px;color:#f8e4a8;text-align:center;margin:12px 0}.small{font-size:12px;color:#cce9dc;line-height:1.6}
+</style></head><body><main>
+<h1>🂡 朋友卡牌房</h1><div class="hint">2–6 人实时连线 · 最高牌比大小 · 娱乐积分</div>
+<section id="entry" class="box">
+<label>你的昵称</label><input id="name" maxlength="14" placeholder="输入昵称">
+<div class="row"><button id="create">创建房间</button><button class="secondary" id="showJoin">加入房间</button></div>
+<div id="joinArea" style="display:none"><input id="code" maxlength="5" placeholder="输入 5 位房间号码"><button id="join">加入</button></div>
+<div class="small">需要把此网页部署到支持 WebSocket 的服务器，朋友才能从不同设备连进同一个房间。</div>
+</section>
+<section id="roomView">
+<div class="box"><div>房间号码</div><div class="code" id="roomCode">-----</div><div class="small" style="text-align:center">把号码发给朋友加入</div></div>
+<div class="box"><div class="row" style="align-items:center"><strong>房间玩家</strong><span id="count" style="text-align:right"></span></div><div class="players" id="players"></div>
+<div id="status"></div><div class="row"><button id="deal">发牌（房主）</button><button class="secondary" id="reset">重置积分</button></div><button class="secondary" id="leave">离开房间</button>
+</div>
+</section>
+</main>
+<script>
+let ws, roomCode="", isHost=false, myName="";
+const $=id=>document.getElementById(id);
+function connect(){const proto=location.protocol==="https:"?"wss":"ws";ws=new WebSocket(`${proto}://${location.host}`);ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==="joined"){roomCode=m.code;$("entry").style.display="none";$("roomView").style.display="block";$("roomCode").textContent=roomCode;}
+if(m.type==="state"){isHost=m.host===window.playerId;$("count").textContent=`${m.players.length}/6 人`; $("deal").disabled=!isHost||m.players.length<2;$("reset").disabled=!isHost;
+$("players").innerHTML=m.players.map(p=>`<div class="player"><b>${esc(p.name)} ${p.id===m.host?"👑":""}</b><div>积分：${p.score}</div>${p.card?`<span class="card ${["♥","♦"].includes(p.card.s)?"red":""}">${p.card.label}${p.card.s}</span>`:"<div class='small'>等待发牌</div>"}</div>`).join("");}
+if(m.type==="result")$("status").textContent=`第 ${m.round} 轮：${m.winners.join("、")} 获胜！各得 1 分。`;
+if(m.type==="error")alert(m.message);};}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function start(){myName=$("name").value.trim()||"玩家";window.playerId=null;connect();}
+$("create").onclick=()=>{start();ws.addEventListener("open",()=>ws.send(JSON.stringify({type:"create",name:myName})),{once:true});};
+$("showJoin").onclick=()=>$("joinArea").style.display="block";
+$("join").onclick=()=>{start();const code=$("code").value.trim().toUpperCase();ws.addEventListener("open",()=>ws.send(JSON.stringify({type:"join",code,name:myName})),{once:true});};
+$("deal").onclick=()=>ws.send(JSON.stringify({type:"deal"}));
+$("reset").onclick=()=>ws.send(JSON.stringify({type:"reset"}));
+$("leave").onclick=()=>{if(ws)ws.close();location.reload();};
+</script></body></html>
